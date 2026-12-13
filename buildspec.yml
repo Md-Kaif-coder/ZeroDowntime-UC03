@@ -1,0 +1,22 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 20
+    commands:
+      - npm ci
+
+  build:
+    commands:
+      - npm test
+
+artifacts:
+  files:
+    - appspec.yml
+    - app.js
+    - server.js
+    - package.json
+    - package-lock.json
+    - scripts/**/*
+  discard-paths: no
