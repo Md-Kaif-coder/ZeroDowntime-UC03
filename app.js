@@ -3,7 +3,7 @@ const express = require("express");
 const app = express();
 
 app.get("/", (req, res) => {
-    const version = process.env.APP_VERSION || "v1";
+    const version = process.env.APP_VERSION || "v2";
 
     res.send(`
     <!DOCTYPE html>
@@ -56,7 +56,7 @@ app.get("/", (req, res) => {
 app.get("/health", (req, res) => {
     res.status(200).json({
         status: "healthy",
-        version: process.env.APP_VERSION || "v1"
+        version: process.env.APP_VERSION || "v2"
     });
 });
 
