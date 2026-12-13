@@ -332,3 +332,416 @@ resource "aws_autoscaling_group" "blue" {
     create_before_destroy = true
   }
 }
+
+# S3 Artifact Bucket
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "zerodowntime-uc03-artifacts-723553991441"
+
+  tags = merge(local.common_tags, {
+    Name = "zerodowntime-uc03-artifacts"
+  })
+}
+resource "aws_s3_bucket_versioning" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+  bucket                  = aws_s3_bucket.artifacts.id
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+    bucket_key_enabled = true
+  }
+}
+
+# CodeBuild IAM Role
+resource "aws_iam_role" "codebuild" {
+  name = "${var.project_name}-codebuild-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "codebuild.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+
+  tags = local.common_tags
+}
+
+# CodeBuild Permissions
+resource "aws_iam_role_policy" "codebuild" {
+  name = "${var.project_name}-codebuild-policy"
+  role = aws_iam_role.codebuild.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetBucketLocation",
+          "s3:ListBucket"
+        ]
+        Resource = aws_s3_bucket.artifacts.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:GetObjectVersion",
+          "s3:PutObject"
+        ]
+        Resource = "${aws_s3_bucket.artifacts.arn}/*"
+      }
+    ]
+  })
+}
+
+
+# CodeBuild Project - Lambda Compute
+resource "aws_codebuild_project" "app" {
+  name         = "ZeroDowntime-UC03-Build"
+  description  = "Build and test ZeroDowntime application"
+  service_role = aws_iam_role.codebuild.arn
+
+  artifacts {
+    type = "CODEPIPELINE"
+  }
+
+  environment {
+    compute_type = "BUILD_LAMBDA_4GB"
+    image        = "aws/codebuild/amazonlinux-x86_64-lambda-standard:nodejs20"
+    type         = "LINUX_LAMBDA_CONTAINER"
+
+    environment_variable {
+      name  = "NODE_ENV"
+      value = "test"
+    }
+  }
+
+  source {
+    type      = "CODEPIPELINE"
+    buildspec = "buildspec.yml"
+  }
+
+  logs_config {
+    cloudwatch_logs {
+      status = "ENABLED"
+    }
+  }
+
+  tags = local.common_tags
+}
+
+# Current AWS Account
+data "aws_caller_identity" "current" {}
+
+# CodePipeline IAM Role
+resource "aws_iam_role" "codepipeline" {
+  name = "${var.project_name}-codepipeline-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "codepipeline.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+
+  tags = local.common_tags
+}
+
+# CodePipeline Permissions
+resource "aws_iam_role_policy" "codepipeline" {
+  name = "${var.project_name}-codepipeline-policy"
+  role = aws_iam_role.codepipeline.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["codeconnections:UseConnection"]
+        Resource = var.github_connection_arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetBucketVersioning",
+          "s3:GetBucketLocation",
+          "s3:ListBucket"
+        ]
+        Resource = aws_s3_bucket.artifacts.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:GetObjectVersion",
+          "s3:PutObject"
+        ]
+        Resource = "${aws_s3_bucket.artifacts.arn}/*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "codebuild:StartBuild",
+          "codebuild:BatchGetBuilds"
+        ]
+        Resource = aws_codebuild_project.app.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "codedeploy:CreateDeployment",
+          "codedeploy:GetApplication",
+          "codedeploy:GetDeployment",
+          "codedeploy:GetDeploymentConfig",
+          "codedeploy:GetDeploymentGroup",
+          "codedeploy:RegisterApplicationRevision"
+        ]
+        Resource = [
+          "arn:aws:codedeploy:${var.aws_region}:${data.aws_caller_identity.current.account_id}:application:ZeroDowntime-UC03",
+          "arn:aws:codedeploy:${var.aws_region}:${data.aws_caller_identity.current.account_id}:deploymentgroup:ZeroDowntime-UC03/ZeroDowntime-BlueGreen-DG",
+          "*"
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = "iam:PassRole"
+        Resource = [
+          aws_iam_role.codebuild.arn,
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/AWSCodeDeployServiceRole"
+        ]
+      }
+    ]
+  })
+}
+
+# CodePipeline
+resource "aws_codepipeline" "app" {
+  name     = "ZeroDowntime-UC03-Pipeline"
+  role_arn = aws_iam_role.codepipeline.arn
+
+  artifact_store {
+    location = aws_s3_bucket.artifacts.bucket
+    type     = "S3"
+  }
+
+  # Source Stage
+  stage {
+    name = "Source"
+
+    action {
+      name             = "GitHub-Source"
+      category         = "Source"
+      owner            = "AWS"
+      provider         = "CodeStarSourceConnection"
+      version          = "1"
+      output_artifacts = ["SourceOutput"]
+
+      configuration = {
+        ConnectionArn    = var.github_connection_arn
+        FullRepositoryId = "${var.github_owner}/${var.github_repo}"
+        BranchName       = var.github_branch
+        DetectChanges    = "true"
+      }
+    }
+  }
+
+  # Build Stage
+  stage {
+    name = "Build"
+
+    action {
+      name             = "Build-and-Test"
+      category         = "Build"
+      owner            = "AWS"
+      provider         = "CodeBuild"
+      version          = "1"
+      input_artifacts  = ["SourceOutput"]
+      output_artifacts = ["BuildOutput"]
+
+      configuration = {
+        ProjectName = aws_codebuild_project.app.name
+      }
+    }
+  }
+
+  # Manual Approval Stage
+  stage {
+    name = "Approval"
+
+    action {
+      name     = "Production-Approval"
+      category = "Approval"
+      owner    = "AWS"
+      provider = "Manual"
+      version  = "1"
+    }
+  }
+
+  # Deploy Stage
+  stage {
+    name = "Deploy"
+
+    action {
+      name            = "Blue-Green-Deployment"
+      category        = "Deploy"
+      owner           = "AWS"
+      provider        = "CodeDeploy"
+      version         = "1"
+      input_artifacts = ["BuildOutput"]
+
+      configuration = {
+        ApplicationName     = "ZeroDowntime-UC03"
+        DeploymentGroupName = "ZeroDowntime-BlueGreen-DG"
+      }
+    }
+  }
+
+  tags = local.common_tags
+}
+
+# CodeDeploy Application
+resource "aws_codedeploy_app" "app" {
+  name             = "ZeroDowntime-UC03"
+  compute_platform = "Server"
+
+  tags = local.common_tags
+}
+
+# CodeDeploy Service Role
+resource "aws_iam_role" "codedeploy_service" {
+  name = "AWSCodeDeployServiceRole"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "codedeploy.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+
+  description = "Service role for ZeroDowntime UC03 Blue-Green deployments"
+}
+
+# CodeDeploy Managed Policy
+resource "aws_iam_role_policy_attachment" "codedeploy_service" {
+  role       = aws_iam_role.codedeploy_service.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSCodeDeployRole"
+}
+
+
+resource "aws_iam_role_policy" "codedeploy_bluegreen" {
+  name = "CodeDeployBlueGreenLaunchTemplate"
+  role = aws_iam_role.codedeploy_service.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ec2:CreateTags"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "ec2:CreateAction" = "RunInstances"
+          }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = aws_iam_role.ec2_role.arn
+        Condition = {
+          StringEquals = {
+            "iam:PassedToService" = "ec2.amazonaws.com"
+          }
+        }
+      }
+    ]
+  })
+}
+
+# CodeDeploy Blue-Green Deployment Group
+resource "aws_codedeploy_deployment_group" "bluegreen" {
+  app_name               = aws_codedeploy_app.app.name
+  deployment_group_name  = "ZeroDowntime-BlueGreen-DG"
+  service_role_arn       = aws_iam_role.codedeploy_service.arn
+  deployment_config_name = "CodeDeployDefault.AllAtOnce"
+
+  deployment_style {
+    deployment_type   = "BLUE_GREEN"
+    deployment_option = "WITH_TRAFFIC_CONTROL"
+  }
+
+  autoscaling_groups = [aws_autoscaling_group.blue.name]
+
+  load_balancer_info {
+    target_group_info {
+      name = aws_lb_target_group.blue.name
+    }
+  }
+
+  blue_green_deployment_config {
+    terminate_blue_instances_on_deployment_success {
+      action                           = "KEEP_ALIVE"
+      termination_wait_time_in_minutes = 0
+    }
+
+    deployment_ready_option {
+      action_on_timeout    = "CONTINUE_DEPLOYMENT"
+      wait_time_in_minutes = 0
+    }
+
+    green_fleet_provisioning_option {
+      action = "COPY_AUTO_SCALING_GROUP"
+    }
+  }
+
+  auto_rollback_configuration {
+    enabled = true
+    events  = ["DEPLOYMENT_FAILURE"]
+  }
+
+  tags = local.common_tags
+}
