@@ -325,7 +325,8 @@ The project is designed to demonstrate:
 ## Author
 
 **Md. Kaif**
-
+**Ayush Gupta**
+**Mohammad Maksood**
 GitHub: https://github.com/Md-Kaif-coder
 
 ---
