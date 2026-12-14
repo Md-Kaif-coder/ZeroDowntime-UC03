@@ -29,6 +29,37 @@ architecture, deployment pipeline, and application infrastructure.
 6. After approval, AWS CodeDeploy deploys the revision to the replacement environment.
 7. The Application Load Balancer routes application traffic to the configured target group.
 
+
+![AWS Architecture](architecture.png)
+## Working Screenshots
+
+### 1. AWS CodePipeline
+![CodePipeline](Working-Screenshots/03-codepipeline.png)
+
+### 2. AWS CodeBuild
+![CodeBuild](Working-Screenshots/04-codebuild.png)
+
+### 3. AWS CodeDeploy
+![CodeDeploy](Working-Screenshots/05-codedeploy.png)
+
+### 4. CloudWatch Dashboard
+![CloudWatch Dashboard](Working-Screenshots/06-cloudwatch-dashboard.png)
+
+### 5. CloudWatch Alarms
+![CloudWatch Alarms](Working-Screenshots/07-cloudwatch-alarms.png)
+
+### 6. GitHub CodeQL Security Scan
+![CodeQL](Working-Screenshots/08-codeql-security.png)
+
+### 7. Terraform Infrastructure
+![Terraform](Working-Screenshots/08-terraform-infrastructure.png)
+
+### 8. Live Application – V1 (Mockup)
+![V1 Mockup](Working-Screenshots/09-live-application-v1.png)
+
+### 9. Live Application – V2
+![Live V2](Working-Screenshots/ZeroDowntimescreenshots02-live-application.png)
+
 ### AWS Architecture Components
 
 | AWS Service | Purpose |
