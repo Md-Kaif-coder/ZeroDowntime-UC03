@@ -2,8 +2,18 @@
 ## Blue-Green CI/CD Pipeline for a Production Web Application
 
 A production-style CI/CD project that automates application testing, manual production approval, and Blue-Green deployment on AWS using Terraform and AWS developer tools.
-
 ## Project Overview
+
+This project demonstrates a Blue-Green CI/CD deployment strategy for a production web application.
+
+The deployment process maintains two environments (Blue and Green), allowing a new application version to be deployed and validated before switching production traffic.
+
+Key objectives:
+- Achieve zero-downtime deployments.
+- Automate application build and deployment.
+- Use an Application Load Balancer to manage traffic.
+- Support rollback to a previous stable version.
+- Improve deployment reliability and availability.
 
 ZeroDowntime-UC03 demonstrates how to deploy application releases with minimal service interruption using AWS CodePipeline and AWS CodeDeploy.
 
