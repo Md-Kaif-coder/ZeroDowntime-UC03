@@ -29,6 +29,28 @@ architecture, deployment pipeline, and application infrastructure.
 6. After approval, AWS CodeDeploy deploys the revision to the replacement environment.
 7. The Application Load Balancer routes application traffic to the configured target group.
 
+## AWS Well-Architected Framework Mapping
+
+This project follows the AWS Well-Architected Framework principles:
+
+| Pillar | Implementation in ZeroDowntime UC03 |
+|---|---|
+| Operational Excellence | Automated CI/CD pipeline using GitHub, CodePipeline, CodeBuild and CodeDeploy. |
+| Security | IAM roles, restricted Security Groups, private S3 access and GitHub CodeQL scanning. |
+| Reliability | Application Load Balancer health checks, EC2 Auto Scaling and Blue-Green deployment strategy. |
+| Performance Efficiency | Application traffic distributed through ALB across multiple Availability Zones. |
+| Cost Optimization | Right-sized EC2 instances using t3.micro and resource cleanup after demonstration. |
+| Sustainability | Lightweight Node.js application and right-sized infrastructure to reduce unnecessary resource usage. |
+
+### Design Decisions
+
+- **Application Load Balancer:** Distributes application traffic and performs health checks.
+- **Auto Scaling Group:** Maintains application instance capacity.
+- **Blue-Green Deployment:** Deploys a replacement application environment before traffic switching.
+- **Amazon S3:** Stores pipeline build artifacts with public access blocked and encryption enabled.
+- **Terraform:** Provisions AWS infrastructure through Infrastructure as Code.
+
+**Security note:** HTTPS/TLS and KMS-based encryption are not claimed as implemented unless separately configured and verified.
 
 ![AWS Architecture](architecture.png)
 ## Working Screenshots
