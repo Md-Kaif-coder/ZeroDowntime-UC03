@@ -11,6 +11,14 @@ The pipeline retrieves source code from GitHub, runs automated tests through Cod
 
 ## Architecture
 
+
+## Architecture Diagram
+
+The following diagram illustrates the AWS Blue-Green CI/CD
+architecture, deployment pipeline, and application infrastructure.
+
+![AWS Architecture](architecture.png)
+
 **Deployment flow:**
 
 1. Developer pushes code to the GitHub `main` branch.
